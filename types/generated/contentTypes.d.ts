@@ -604,10 +604,30 @@ export interface ApiExpenseExpense extends Struct.CollectionTypeSchema {
       Schema.Attribute.Required &
       Schema.Attribute.SetMinMax<
         {
-          min: 0.01;
+          min: 0;
         },
         number
       >;
+    category: Schema.Attribute.Enumeration<
+      [
+        'unclassified',
+        'supplies',
+        'personnel',
+        'rent',
+        'utilities',
+        'commissions',
+        'maintenance',
+        'administration',
+        'advertising',
+        'interest',
+        'taxes',
+        'other_operating',
+        'loan_principal',
+        'equipment',
+        'owner_withdrawals',
+      ]
+    > &
+      Schema.Attribute.DefaultTo<'unclassified'>;
     concept: Schema.Attribute.String &
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 500;
@@ -616,12 +636,22 @@ export interface ApiExpenseExpense extends Struct.CollectionTypeSchema {
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
     date: Schema.Attribute.Date & Schema.Attribute.Required;
+    importKey: Schema.Attribute.String &
+      Schema.Attribute.Unique &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 120;
+      }>;
+    importSource: Schema.Attribute.JSON;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
       'oneToMany',
       'api::expense.expense'
     > &
       Schema.Attribute.Private;
+    notes: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 4000;
+      }>;
     publishedAt: Schema.Attribute.DateTime;
     receipt: Schema.Attribute.Media<'images'>;
     reference: Schema.Attribute.String &
