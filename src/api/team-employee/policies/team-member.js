@@ -7,7 +7,7 @@ module.exports = async (context, _config, { strapi }) => {
   if (!user || !Number.isSafeInteger(user.id) || user.confirmed !== true || user.blocked) return false;
   const entry = await strapi.documents('api::team-employee.team-employee').findFirst({
     filters: { account: { id: user.id } },
-    fields: ['documentId', 'fullName', 'startDate', 'phone', 'position', 'status', 'teamRole'],
+    fields: ['documentId', 'fullName', 'startDate', 'birthDate', 'phone', 'position', 'status', 'teamRole'],
   });
   if (entry?.status === 'inactive') return false;
   const role = (process.env.TEAM_BOOTSTRAP_ADMIN_ROLE || 'backstageadmin').trim().toLowerCase();

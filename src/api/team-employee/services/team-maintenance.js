@@ -4,12 +4,12 @@ const { errors: { ValidationError, ApplicationError, NotFoundError } } = require
 const { validateEmployeeDetails, normalizeEmail } = require('../utils/employee-details');
 const { adminEmployee } = require('../utils/invitations');
 const E = 'api::team-employee.team-employee', U = 'plugin::users-permissions.user';
-const FIELDS = ['documentId', 'fullName', 'startDate', 'phone', 'position', 'status', 'teamRole', 'invitationExpiresAt', 'invitationCancelled', 'invitationAccepted', 'activationTokenHash', 'activationExpiresAt', 'personalTokenHash'];
+const FIELDS = ['documentId', 'fullName', 'startDate', 'birthDate', 'phone', 'position', 'status', 'teamRole', 'invitationExpiresAt', 'invitationCancelled', 'invitationAccepted', 'activationTokenHash', 'activationExpiresAt', 'personalTokenHash'];
 const POPULATE = { account: { fields: ['id', 'email', 'blocked', 'provider', 'confirmed'] } };
 const conflict = message => new ApplicationError(message, { code: 'TEAM_CONFLICT' });
 
 function maintenanceInput(input) {
-  if (!input || typeof input !== 'object' || Array.isArray(input) || !Object.keys(input).length || Object.keys(input).some(key => !['fullName', 'startDate', 'phone', 'position', 'teamRole', 'email', 'status'].includes(key))) throw new ValidationError('Solo puedes modificar los datos laborales, email, rol y estado de Team.');
+  if (!input || typeof input !== 'object' || Array.isArray(input) || !Object.keys(input).length || Object.keys(input).some(key => !['fullName', 'startDate', 'birthDate', 'phone', 'position', 'teamRole', 'email', 'status'].includes(key))) throw new ValidationError('Solo puedes modificar los datos laborales, email, rol y estado de Team.');
   const { email, status, ...fields } = input;
   const data = Object.keys(fields).length ? validateEmployeeDetails(fields, { partial: true }) : {};
   if (Object.hasOwn(input, 'email')) data.email = normalizeEmail(email);

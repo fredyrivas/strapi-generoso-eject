@@ -6,7 +6,7 @@ const { validateEmployeeDetails, normalizeEmail } = require('../utils/employee-d
 const { newInvitation, adminEmployee } = require('../utils/invitations');
 const EMPLOYEE = 'api::team-employee.team-employee';
 const ACCOUNT = 'plugin::users-permissions.user';
-const FIELDS = ['documentId', 'fullName', 'startDate', 'phone', 'position', 'status', 'teamRole', 'invitationExpiresAt', 'invitationCancelled', 'invitationAccepted', 'activationTokenHash', 'activationExpiresAt', 'personalTokenHash'];
+const FIELDS = ['documentId', 'fullName', 'startDate', 'birthDate', 'phone', 'position', 'status', 'teamRole', 'invitationExpiresAt', 'invitationCancelled', 'invitationAccepted', 'activationTokenHash', 'activationExpiresAt', 'personalTokenHash'];
 const POPULATE = { account: { fields: ['email', 'blocked', 'confirmed', 'provider'] } };
 const conflict = (message) => new ApplicationError(message, { code: 'TEAM_CONFLICT' });
 

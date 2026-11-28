@@ -78,7 +78,7 @@ test('validating a pending invitation returns only the review fields and passwor
     assert.equal(result.name, 'Persona de prueba');
     assert.ok(result.expiresInSeconds > 0 && result.expiresInSeconds <= 72 * 3600);
     assert.equal(result.passwordMode, 'create');
-    assert.deepEqual(Object.keys(result.profile).sort(), ['email', 'fullName', 'phone', 'position', 'startDate']);
+    assert.deepEqual(Object.keys(result.profile).sort(), ['birthDate', 'email', 'fullName', 'phone', 'position', 'startDate']);
     assert.deepEqual(Object.keys(result).sort(), ['expiresAt', 'expiresInSeconds', 'name', 'passwordMode', 'profile', 'status']);
   }
   assert.equal(calls.writes, 0);

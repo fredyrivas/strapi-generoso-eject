@@ -3,7 +3,7 @@
 const { errors: { ValidationError } } = require('@strapi/utils');
 
 const DETAIL_FIELDS = ['fullName', 'startDate', 'phone', 'position'];
-const WRITABLE_FIELDS = new Set([...DETAIL_FIELDS, 'teamRole']);
+const WRITABLE_FIELDS = new Set([...DETAIL_FIELDS, 'birthDate', 'teamRole']);
 
 function normalizeEmail(value) {
   if (typeof value !== 'string') throw new ValidationError('Escribe un email válido.');
@@ -21,13 +21,13 @@ function normalizeText(value, field, maxLength) {
   return normalized;
 }
 
-function normalizeDate(value) {
+function normalizeDate(value, field = 'fecha de ingreso') {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    throw new ValidationError('La fecha de ingreso debe usar el formato AAAA-MM-DD.');
+    throw new ValidationError(`La ${field} debe usar el formato AAAA-MM-DD.`);
   }
   const parsed = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value || value.startsWith('0000')) {
-    throw new ValidationError('La fecha de ingreso no es válida.');
+    throw new ValidationError(`La ${field} no es válida.`);
   }
   return value;
 }
@@ -62,6 +62,12 @@ function validateEmployeeDetails(input, { partial = false } = {}) {
       case 'phone': result.phone = normalizePhone(input.phone); break;
     }
   }
+  if (Object.hasOwn(input, 'birthDate')) {
+    const value = input.birthDate;
+    result.birthDate = value === null || value === '' ? null : normalizeDate(value, 'fecha de cumpleaños');
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    if (result.birthDate && result.birthDate > today) throw new ValidationError('La fecha de cumpleaños no puede ser futura.');
+  }
   if (Object.hasOwn(input, 'teamRole')) {
     if (!['employee', 'operative', 'production', 'admin'].includes(input.teamRole)) throw new ValidationError('El rol de Team no es válido.');
     result.teamRole = input.teamRole;
@@ -77,6 +83,7 @@ function employeeProfile(entry) {
     documentId: entry.documentId,
     fullName: entry.fullName,
     startDate: entry.startDate,
+    birthDate: entry.birthDate ?? null,
     phone: entry.phone,
     position: entry.position,
     email: entry.account.email,

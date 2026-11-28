@@ -6,7 +6,7 @@ const { newInvitation, invitationStatus, adminEmployee } = require('../utils/inv
 const { acceptanceInput } = require('../utils/invitation-acceptance');
 const UID = 'api::team-employee.team-employee';
 const ACCOUNT = 'plugin::users-permissions.user';
-const FIELDS = ['documentId', 'fullName', 'startDate', 'phone', 'position', 'status', 'teamRole', 'invitationExpiresAt', 'invitationCancelled', 'invitationAccepted', 'invitationTokenHash', 'activationTokenHash', 'activationExpiresAt', 'personalTokenHash'];
+const FIELDS = ['documentId', 'fullName', 'startDate', 'birthDate', 'phone', 'position', 'status', 'teamRole', 'invitationExpiresAt', 'invitationCancelled', 'invitationAccepted', 'invitationTokenHash', 'activationTokenHash', 'activationExpiresAt', 'personalTokenHash'];
 const POPULATE = { account: { fields: ['id', 'email', 'blocked', 'provider', 'confirmed'] } };
 const conflict = (message) => new ApplicationError(message, { code: 'TEAM_CONFLICT' });
 
@@ -31,7 +31,7 @@ module.exports = ({ strapi }) => {
       if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return { status: 'invalid' };
       const entry = await strapi.documents(UID).findFirst({
         filters: { invitationTokenHash: createHash('sha256').update(token).digest('hex') },
-        fields: ['fullName', 'startDate', 'phone', 'position', 'status', 'invitationExpiresAt', 'invitationCancelled', 'invitationAccepted'],
+        fields: ['fullName', 'startDate', 'birthDate', 'phone', 'position', 'status', 'invitationExpiresAt', 'invitationCancelled', 'invitationAccepted'],
         populate: POPULATE,
       });
       if (!entry) return { status: 'invalid' };
@@ -44,7 +44,7 @@ module.exports = ({ strapi }) => {
       if (!account || account.blocked || account.provider !== 'local') return { status: 'invalid' };
       return {
         status: 'pending', name: entry.fullName,
-        profile: { fullName: entry.fullName, startDate: entry.startDate, phone: entry.phone, position: entry.position, email: entry.account.email },
+        profile: { fullName: entry.fullName, startDate: entry.startDate, birthDate: entry.birthDate ?? null, phone: entry.phone, position: entry.position, email: entry.account.email },
         passwordMode: account.password ? 'existing' : 'create',
         expiresAt: entry.invitationExpiresAt, expiresInSeconds: Math.max(1, Math.ceil((Date.parse(entry.invitationExpiresAt) - Date.now()) / 1000)),
       };

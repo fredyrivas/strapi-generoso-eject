@@ -16,7 +16,7 @@ test('member sessions authorize only the current active account and project the 
   assert.equal(query.populate, undefined);
   assert.deepEqual(context.state.teamSession.user, { username: 'two', email: 'two@example.invalid' });
   assert.equal(context.state.teamSession.canAdmin, false);
-  assert.deepEqual(Object.keys(context.state.teamSession.profile).sort(), ['documentId', 'email', 'fullName', 'phone', 'position', 'startDate', 'status', 'teamRole']);
+  assert.deepEqual(Object.keys(context.state.teamSession.profile).sort(), ['birthDate', 'documentId', 'email', 'fullName', 'phone', 'position', 'startDate', 'status', 'teamRole']);
   assert.equal(context.state.teamSession.profile.email, user.email);
 });
 
@@ -154,4 +154,15 @@ test('renewal issues a Team-only 400-day JWT using the existing authenticated ac
     assert.deepEqual(calls, [{ payload: { id: 7 }, options: { expiresIn: '400d' } }]);
     assert.equal(ctx.body.jwt, 'renewed');
   } finally { delete global.strapi; }
+});
+
+
+test('admin maintenance saves and clears birthdays without changing the linked account', async () => {
+  const { state, service } = harness();
+  const accounts = structuredClone(state.accounts);
+  assert.equal((await service.update('employee-2', { birthDate: '2000-02-29' }, 1)).employee.birthDate, '2000-02-29');
+  assert.equal(state.entries[0].birthDate, '2000-02-29');
+  assert.equal((await service.update('employee-2', { birthDate: '' }, 1)).employee.birthDate, null);
+  assert.deepEqual(state.accounts, accounts);
+  await assert.rejects(service.update('employee-2', { birthDate: '2001-02-29' }, 1), { name: 'ValidationError' });
 });

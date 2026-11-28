@@ -215,3 +215,13 @@ test('invitation listing filters rows and totals before pagination and rejects a
   assert.equal(calls[0].start,25); assert.equal(calls[0].limit,25); assert.equal(result.pagination.total,3);
   for (const value of ['active','inactive',{},['invited'],'']) await assert.rejects(service.list('1',value),{name:'ValidationError'});
 });
+
+
+test('new invitations store birthdays while registrations without birthdays still work', async () => {
+  const { service, state } = harness();
+  const result = await service.prepareInvitation({ ...input, birthDate: '2000-02-29' });
+  assert.equal(result.employee.birthDate, '2000-02-29');
+  assert.equal(state.employees[0].birthDate, '2000-02-29');
+  assert.equal((await service.list()).employees[0].birthDate, '2000-02-29');
+  assert.equal((await harness().service.prepareInvitation(input)).employee.birthDate, null);
+});

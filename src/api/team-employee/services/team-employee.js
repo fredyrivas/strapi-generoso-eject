@@ -5,7 +5,7 @@ const { validateEmployeeDetails, employeeProfile } = require('../utils/employee-
 
 const EMPLOYEE_UID = 'api::team-employee.team-employee';
 const ACCOUNT_UID = 'plugin::users-permissions.user';
-const PROFILE_FIELDS = ['documentId', 'fullName', 'startDate', 'phone', 'position', 'status', 'teamRole'];
+const PROFILE_FIELDS = ['documentId', 'fullName', 'startDate', 'birthDate', 'phone', 'position', 'status', 'teamRole'];
 const ACCOUNT_POPULATE = { account: { fields: ['email'] } };
 
 function validateAccountId(accountId) {

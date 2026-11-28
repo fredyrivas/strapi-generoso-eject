@@ -494,7 +494,6 @@ export interface ApiChecklistTaskChecklistTask
   attributes: {
     alternatesShifts: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<false>;
-    completedOn: Schema.Attribute.Date;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -502,13 +501,6 @@ export interface ApiChecklistTaskChecklistTask
       ['servicio', 'producci\u00F3n', 'servicio y producci\u00F3n']
     >;
     frecuency: Schema.Attribute.Enumeration<['weekly', 'biweekly', 'monthly']>;
-    interval: Schema.Attribute.Integer &
-      Schema.Attribute.SetMinMax<
-        {
-          min: 1;
-        },
-        number
-      >;
     lastDone: Schema.Attribute.Date;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
@@ -521,6 +513,7 @@ export interface ApiChecklistTaskChecklistTask
       ['servicio', 'producci\u00F3n', 'servicio y producci\u00F3n']
     >;
     publishedAt: Schema.Attribute.DateTime;
+    scheduleAnchor: Schema.Attribute.Date;
     scheduledFor: Schema.Attribute.Date & Schema.Attribute.Required;
     taskCategory: Schema.Attribute.Enumeration<
       ['Limpieza y operativas', 'Listas de compras', 'Operativa']
@@ -530,17 +523,15 @@ export interface ApiChecklistTaskChecklistTask
         'vencida',
         'hoy',
         'proxima',
-        'terminada',
         'servicio terminada',
         'producci\u00F3n terminada',
-        'revisada',
       ]
     > &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'hoy'>;
-    taskType: Schema.Attribute.Enumeration<['interval', 'weekdays']> &
+    taskType: Schema.Attribute.Enumeration<['weekdays']> &
       Schema.Attribute.Required &
-      Schema.Attribute.DefaultTo<'interval'>;
+      Schema.Attribute.DefaultTo<'weekdays'>;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -1345,6 +1336,7 @@ export interface ApiTeamEmployeeTeamEmployee
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 64;
       }>;
+    birthDate: Schema.Attribute.Date;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;

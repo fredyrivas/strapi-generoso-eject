@@ -4,7 +4,7 @@ const { errors: { ValidationError, ApplicationError, NotFoundError } } = require
 const { newPersonalAccess } = require('../utils/personal-access');
 const { adminEmployee } = require('../utils/invitations');
 const E = 'api::team-employee.team-employee', U = 'plugin::users-permissions.user';
-const FIELDS = ['documentId', 'fullName', 'startDate', 'phone', 'position', 'teamRole', 'status', 'invitationExpiresAt', 'invitationCancelled', 'invitationAccepted', 'activationExpiresAt', 'activationTokenHash', 'personalTokenHash'];
+const FIELDS = ['documentId', 'fullName', 'startDate', 'birthDate', 'phone', 'position', 'teamRole', 'status', 'invitationExpiresAt', 'invitationCancelled', 'invitationAccepted', 'activationExpiresAt', 'activationTokenHash', 'personalTokenHash'];
 const POPULATE = { account: { fields: ['id', 'email', 'blocked', 'confirmed', 'provider'] } };
 const conflict = () => new ApplicationError('El enlace personal solo está disponible para una cuenta activa y confirmada.', { code: 'TEAM_CONFLICT' });
 const available = entry => entry?.status === 'active' && entry.account?.confirmed === true && !entry.account.blocked && entry.account.provider === 'local';

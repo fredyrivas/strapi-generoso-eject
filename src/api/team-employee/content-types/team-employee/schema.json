@@ -15,6 +15,7 @@
   },
   "attributes": {
     "fullName": { "type": "string", "required": true, "minLength": 2, "maxLength": 180 },
+    "birthDate": { "type": "date" },
     "startDate": { "type": "date", "required": true },
     "phone": { "type": "string", "required": true, "regex": "^\\+[1-9][0-9]{7,14}$", "maxLength": 16 },
     "position": { "type": "string", "required": true, "minLength": 2, "maxLength": 100 },

@@ -6,7 +6,7 @@ const { validToken, tokenHash, newActivation, activationStatus } = require('../u
 const { adminEmployee } = require('../utils/invitations');
 const EMPLOYEE = 'api::team-employee.team-employee';
 const ACCOUNT = 'plugin::users-permissions.user';
-const FIELDS = ['documentId', 'fullName', 'startDate', 'phone', 'position', 'status', 'teamRole', 'invitationAccepted', 'invitationExpiresAt', 'invitationCancelled', 'activationTokenHash', 'activationExpiresAt', 'personalTokenHash'];
+const FIELDS = ['documentId', 'fullName', 'startDate', 'birthDate', 'phone', 'position', 'status', 'teamRole', 'invitationAccepted', 'invitationExpiresAt', 'invitationCancelled', 'activationTokenHash', 'activationExpiresAt', 'personalTokenHash'];
 const POPULATE = { account: { fields: ['id', 'email', 'blocked', 'provider', 'confirmed'] } };
 const conflict = () => new ApplicationError('La activación no está disponible. Pide a tu administrador el enlace más reciente.', { code: 'TEAM_CONFLICT' });
 

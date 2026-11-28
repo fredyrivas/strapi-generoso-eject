@@ -120,7 +120,7 @@ test('Strapi 5 accepts the schema and enforces field and required-account valida
 test('new profiles link to an existing account and start invited with a separate Team role', async () => {
   const { service, calls } = harness();
   const profile = await service.createForAccount(1, valid);
-  assert.deepEqual(profile, { ...expected, documentId: 'employee-1', email: 'uno@example.test', status: 'invited', teamRole: 'employee' });
+  assert.deepEqual(profile, { ...expected, birthDate: null, documentId: 'employee-1', email: 'uno@example.test', status: 'invited', teamRole: 'employee' });
   assert.equal(calls.create[0].data.account, 1);
   assert.equal(calls.create[0].data.email, undefined);
   assert.equal(calls.lock, 1);
@@ -176,6 +176,27 @@ test('returned profiles explicitly omit account credentials, tokens and arbitrar
     ...expected, documentId: 'profile', teamRole: 'employee', status: 'active', secret: 'hidden',
     account: { email: 'uno@example.test', password: 'secret', confirmationToken: 'secret', resetPasswordToken: 'secret', role: { name: 'backstageadmin' } },
   });
-  assert.deepEqual(Object.keys(profile).sort(), ['documentId', 'email', 'fullName', 'phone', 'position', 'startDate', 'status', 'teamRole']);
+  assert.deepEqual(Object.keys(profile).sort(), ['birthDate', 'documentId', 'email', 'fullName', 'phone', 'position', 'startDate', 'status', 'teamRole']);
   assert.throws(() => employeeProfile({ ...expected, account: null }), /cuenta vinculada/);
+});
+
+
+test('birthdays accept real calendar dates, stay optional and can be cleared', () => {
+  assert.equal(validateEmployeeDetails({ ...valid, birthDate: '2000-02-29' }).birthDate, '2000-02-29');
+  assert.equal(Object.hasOwn(validateEmployeeDetails(valid), 'birthDate'), false);
+  for (const birthDate of ['', null]) assert.deepEqual(validateEmployeeDetails({ birthDate }, { partial: true }), { birthDate: null });
+  for (const birthDate of ['2001-02-29', '2000-02-30', '0000-01-01', '9999-12-31', '2000-01-01T00:00:00Z', 20000101, undefined]) {
+    assert.throws(() => validateEmployeeDetails({ birthDate }, { partial: true }), { name: 'ValidationError' });
+  }
+});
+
+test('birthday edits persist on the same employee without overwriting other details', async () => {
+  const { service, calls } = harness();
+  await service.createForAccount(1, { ...valid, birthDate: '2000-02-29' });
+  assert.equal((await service.findForAccount(1)).birthDate, '2000-02-29');
+  const updated = await service.updateForAccount(1, { birthDate: '1990-12-31' });
+  assert.equal(updated.birthDate, '1990-12-31');
+  assert.equal(updated.fullName, expected.fullName);
+  assert.deepEqual(calls.update[0].data, { birthDate: '1990-12-31' });
+  assert.equal((await service.updateForAccount(1, { birthDate: '' })).birthDate, null);
 });

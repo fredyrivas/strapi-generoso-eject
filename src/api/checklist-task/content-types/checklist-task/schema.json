@@ -27,14 +27,7 @@
       "type": "date",
       "required": true
     },
-    "interval": {
-      "type": "integer",
-      "min": 1
-    },
     "lastDone": {
-      "type": "date"
-    },
-    "completedOn": {
       "type": "date"
     },
     "alternatesShifts": {
@@ -63,10 +56,8 @@
         "vencida",
         "hoy",
         "proxima",
-        "terminada",
         "servicio terminada",
-        "producción terminada",
-        "revisada"
+        "producción terminada"
       ],
       "default": "hoy",
       "required": true
@@ -74,10 +65,9 @@
     "taskType": {
       "type": "enumeration",
       "enum": [
-        "interval",
         "weekdays"
       ],
-      "default": "interval",
+      "default": "weekdays",
       "required": true
     },
     "frecuency": {
@@ -92,6 +82,9 @@
       "type": "integer",
       "min": 1,
       "max": 7
+    },
+    "scheduleAnchor": {
+      "type": "date"
     }
   }
 }
