@@ -19,8 +19,7 @@
       "type": "enumeration",
       "enum": [
         "Limpieza y operativas",
-        "Listas de compras",
-        "Operativa"
+        "Listas de compras"
       ]
     },
     "scheduledFor": {
@@ -29,10 +28,6 @@
     },
     "lastDone": {
       "type": "date"
-    },
-    "alternatesShifts": {
-      "type": "boolean",
-      "default": false
     },
     "previousShift": {
       "type": "enumeration",

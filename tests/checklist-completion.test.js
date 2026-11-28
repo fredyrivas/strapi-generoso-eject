@@ -15,7 +15,7 @@ function load(file, dependencies = {}) {
 const schedule = load(path.join(base, 'utils/schedule.js'));
 const factory = load(path.join(base, 'services/completion.js'), { '../utils/schedule': schedule });
 function harness(extra = {}) {
-  const row = { id: 1, document_id: 'one', task_type: 'weekdays', task_category: 'Operativa', scheduled_for: '2026-11-30', schedule_anchor: '2026-11-30', frecuency: 'weekly', weekdays: 1, task_status: 'vencida', last_done: '2026-11-23', current_shift: 'servicio', previous_shift: 'producción', ...extra };
+  const row = { id: 1, document_id: 'one', task_type: 'weekdays', task_category: 'Limpieza y operativas', scheduled_for: '2026-11-30', schedule_anchor: '2026-11-30', frecuency: 'weekly', weekdays: 1, task_status: 'vencida', last_done: '2026-11-23', current_shift: 'servicio', previous_shift: 'producción', ...extra };
   const writes = []; let queue = Promise.resolve(); let failWrite = false;
   const strapi = { db: {
     metadata: { get: () => ({ tableName: 'checklist_tasks' }) },

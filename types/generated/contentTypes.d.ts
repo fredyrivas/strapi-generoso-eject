@@ -492,8 +492,6 @@ export interface ApiChecklistTaskChecklistTask
     draftAndPublish: false;
   };
   attributes: {
-    alternatesShifts: Schema.Attribute.Boolean &
-      Schema.Attribute.DefaultTo<false>;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -516,7 +514,7 @@ export interface ApiChecklistTaskChecklistTask
     scheduleAnchor: Schema.Attribute.Date;
     scheduledFor: Schema.Attribute.Date & Schema.Attribute.Required;
     taskCategory: Schema.Attribute.Enumeration<
-      ['Limpieza y operativas', 'Listas de compras', 'Operativa']
+      ['Limpieza y operativas', 'Listas de compras']
     >;
     taskStatus: Schema.Attribute.Enumeration<
       [

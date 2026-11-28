@@ -4,6 +4,14 @@
  * Carga tareas independientes de Daily Checklist desde el CSV acordado.
  * Es idempotente: crea por nombre y actualiza si la tarea ya existe.
  *
+ * Columnas (en este orden): name, taskCategory, frecuency, weekdays,
+ * scheduledFor, lastDone, previousShift, currentShift, status.
+ * - Programación fija por día de semana: frecuency (weekly, biweekly, monthly)
+ *   y weekdays (1 = lunes … 7 = domingo) son obligatorios y deben coincidir
+ *   con el día de scheduledFor. scheduledFor también fija scheduleAnchor.
+ * - Fechas en formato AAAA-MM-DD o «lunes, 3 de noviembre de 2026».
+ * - status es opcional; vacío se calcula con la fecha de Ciudad de México.
+ *
  * Uso:
  *   node scripts/import-checklist-tasks.js --dry-run "/ruta/tareas.csv"
  *   railway run node scripts/import-checklist-tasks.js "/ruta/tareas.csv"
@@ -14,16 +22,16 @@ const path = require('node:path');
 
 const TASK_UID = 'api::checklist-task.checklist-task';
 const REQUIRED_HEADERS = [
-  'name', 'alternatesShifts', 'weekdays', 'taskType', 'frecuency', 'interval',
-  'lastDone', 'previousShift', 'currentShift', 'scheduledFor', 'status',
+  'name', 'taskCategory', 'frecuency', 'weekdays',
+  'scheduledFor', 'lastDone', 'previousShift', 'currentShift', 'status',
 ];
 const MONTHS = {
   enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6,
   julio: 7, agosto: 8, septiembre: 9, octubre: 10, noviembre: 11, diciembre: 12,
 };
 const SHIFTS = new Set(['servicio', 'producción', 'servicio y producción']);
-const STATUSES = new Set(['vencida', 'hoy', 'proxima', 'terminada', 'revisada']);
-const TASK_TYPES = new Set(['interval', 'weekdays']);
+const STATUSES = new Set(['vencida', 'hoy', 'proxima', 'servicio terminada', 'producción terminada']);
+const CATEGORIES = new Set(['Limpieza y operativas', 'Listas de compras']);
 const FREQUENCIES = new Set(['weekly', 'biweekly', 'monthly']);
 
 function parseCsv(input) {
@@ -61,18 +69,35 @@ function parseCsv(input) {
 }
 
 function parseDate(value, label) {
+  const iso = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) return validDate(Number(iso[1]), Number(iso[2]), Number(iso[3]), value, label);
   const normalized = value.trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const match = normalized.match(/(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo),\s*(\d{1,2}) de ([a-z]+) de (\d{4})/);
   if (!match) throw new Error(`${label} no tiene una fecha válida: ${value}`);
   const [, rawDay, monthName, year] = match;
   const month = MONTHS[monthName];
   if (!month) throw new Error(`${label} contiene un mes inválido: ${monthName}`);
-  const day = Number(rawDay);
-  const date = new Date(Date.UTC(Number(year), month - 1, day));
-  if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+  return validDate(Number(year), month, Number(rawDay), value, label);
+}
+
+function validDate(year, month, day, value, label) {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
     throw new Error(`${label} contiene una fecha inválida: ${value}`);
   }
   return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function weekdayOf(date) {
+  return new Date(`${date}T12:00:00Z`).getUTCDay() || 7;
+}
+
+function mexicoCityToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+function dateStatus(date, today) {
+  return date < today ? 'vencida' : date === today ? 'hoy' : 'proxima';
 }
 
 function normalizedShift(value, label) {
@@ -81,9 +106,8 @@ function normalizedShift(value, label) {
   return shift;
 }
 
-function optionalInteger(value, label, min, max) {
+function requiredInteger(value, label, min, max) {
   const normalized = value.trim();
-  if (!normalized) return undefined;
   const result = Number(normalized);
   if (!Number.isInteger(result) || result < min || result > max) throw new Error(`${label} inválido: ${value}`);
   return result;
@@ -92,19 +116,16 @@ function optionalInteger(value, label, min, max) {
 function optionalEnum(value, label, allowed) {
   const normalized = value.trim();
   if (!normalized) return undefined;
+  return requiredEnum(normalized, label, allowed);
+}
+
+function requiredEnum(value, label, allowed) {
+  const normalized = value.trim();
   if (!allowed.has(normalized)) throw new Error(`${label} inválido: ${value}`);
   return normalized;
 }
 
-function parseBoolean(value, label) {
-  const normalized = value.trim().toLowerCase();
-  if (!normalized) return undefined;
-  if (normalized === 'true') return true;
-  if (normalized === 'false') return false;
-  throw new Error(`${label} debe ser TRUE o FALSE: ${value}`);
-}
-
-function readTasks(csv) {
+function readTasks(csv, today = mexicoCityToday()) {
   const [headers, ...rows] = parseCsv(csv.replace(/^\uFEFF/, ''));
   if (JSON.stringify(headers) !== JSON.stringify(REQUIRED_HEADERS)) {
     throw new Error(`El CSV debe tener estas columnas, en este orden: ${REQUIRED_HEADERS.join(', ')}.`);
@@ -113,21 +134,25 @@ function readTasks(csv) {
   const seenNames = new Set();
   return rows.map((row, index) => {
     const line = index + 2;
-    const [name, alternatesShifts, weekdays, taskType, frecuency, interval, lastDone, previousShift, currentShift, scheduledFor, status] = row;
+    if (row.length !== REQUIRED_HEADERS.length) throw new Error(`Línea ${line}: se esperaban ${REQUIRED_HEADERS.length} columnas.`);
+    const [name, taskCategory, frecuency, weekdays, scheduledFor, lastDone, previousShift, currentShift, status] = row;
     const normalizedName = name.trim();
     if (!normalizedName) throw new Error(`Línea ${line}: name es requerido.`);
     if (seenNames.has(normalizedName)) throw new Error(`Línea ${line}: name duplicado: ${normalizedName}.`);
     seenNames.add(normalizedName);
 
+    const date = parseDate(scheduledFor, `Línea ${line} scheduledFor`);
+    const weekday = requiredInteger(weekdays, `Línea ${line} weekdays`, 1, 7);
+    if (weekdayOf(date) !== weekday) throw new Error(`Línea ${line}: scheduledFor ${date} no cae en el día ${weekday} indicado en weekdays.`);
     const data = {
       name: normalizedName,
-      scheduledFor: parseDate(scheduledFor, `Línea ${line} scheduledFor`),
-      taskType: optionalEnum(taskType, `Línea ${line} taskType`, TASK_TYPES),
-      taskStatus: optionalEnum(status, `Línea ${line} status`, STATUSES),
-      alternatesShifts: parseBoolean(alternatesShifts, `Línea ${line} alternatesShifts`),
-      weekdays: optionalInteger(weekdays, `Línea ${line} weekdays`, 1, 7),
-      frecuency: optionalEnum(frecuency, `Línea ${line} frecuency`, FREQUENCIES),
-      interval: optionalInteger(interval, `Línea ${line} interval`, 1, Number.MAX_SAFE_INTEGER),
+      taskCategory: requiredEnum(taskCategory, `Línea ${line} taskCategory`, CATEGORIES),
+      taskType: 'weekdays',
+      frecuency: requiredEnum(frecuency, `Línea ${line} frecuency`, FREQUENCIES),
+      weekdays: weekday,
+      scheduledFor: date,
+      scheduleAnchor: date,
+      taskStatus: optionalEnum(status, `Línea ${line} status`, STATUSES) ?? dateStatus(date, today),
       lastDone: lastDone.trim() ? parseDate(lastDone, `Línea ${line} lastDone`) : undefined,
       previousShift: previousShift.trim() ? normalizedShift(previousShift, `Línea ${line} previousShift`) : undefined,
       currentShift: currentShift.trim() ? normalizedShift(currentShift, `Línea ${line} currentShift`) : undefined,
