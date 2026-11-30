@@ -15,6 +15,11 @@
     "completed": { "type": "boolean", "default": false },
     "sortOrder": { "type": "integer", "min": 0 },
     "active": { "type": "boolean", "default": true },
+    "productionShift": {
+      "type": "enumeration",
+      "enum": ["am", "pm"],
+      "default": "pm"
+    },
     "productionArea": {
       "type": "relation",
       "relation": "manyToOne",

@@ -890,6 +890,8 @@ export interface ApiProductionItemProductionItem
       'manyToOne',
       'api::production-area.production-area'
     >;
+    productionShift: Schema.Attribute.Enumeration<['am', 'pm']> &
+      Schema.Attribute.DefaultTo<'pm'>;
     publishedAt: Schema.Attribute.DateTime;
     sortOrder: Schema.Attribute.Integer &
       Schema.Attribute.SetMinMax<
