@@ -11,8 +11,9 @@ function localClock(now) {
   const value = key => Number(parts.find(part => part.type === key).value);
   return { date: currentWeek(now).today, seconds: value('hour') * 3600 + value('minute') * 60 + value('second') };
 }
-const punctualAt = now => localClock(now).seconds < 8 * 3600 + 5 * 60 + 59;
-const openAt = now => localClock(now).seconds < 12 * 3600;
+// Producción arrives in the afternoon: punctual strictly before 16:05:59, check-in open until 20:00.
+const punctualAt = (now, production = false) => localClock(now).seconds < (production ? 16 : 8) * 3600 + 5 * 60 + 59;
+const openAt = (now, production = false) => localClock(now).seconds < (production ? 20 : 12) * 3600;
 function locationInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !['latitude', 'longitude', 'accuracy', 'challenge'].includes(key))) throw new ValidationError('Los datos de ubicación no son válidos.');
   const { latitude, longitude, accuracy, challenge } = input;
@@ -37,8 +38,8 @@ function validChallenge(secret, hash, challenge, now) {
   if (Number(expires) < seconds || Number(expires) > seconds + 120) return false;
   return timingSafeEqual(Buffer.from(signed), Buffer.from(signature(secret, hash, localClock(now).date, expires, nonce)));
 }
-function weekWithRecords(records, now, weekStart = null) {
+function weekWithRecords(records, now, weekStart = null, production = false) {
   const week = currentWeek(now, weekStart);
-  return { ...week, days: week.days.map(day => { const record = records.find(record => record.date === day.date); return { ...day, status: record ? attendanceKind(record.kind) === 'sick' ? 'sick' : punctualAt(new Date(record.timestamp)) ? 'on_time' : 'late' : day.date > week.today ? 'upcoming' : 'no_record', timestamp: record ? new Date(record.timestamp).toISOString() : null }; }) };
+  return { ...week, days: week.days.map(day => { const record = records.find(record => record.date === day.date); return { ...day, status: record ? attendanceKind(record.kind) === 'sick' ? 'sick' : punctualAt(new Date(record.timestamp), production) ? 'on_time' : 'late' : day.date > week.today ? 'upcoming' : 'no_record', timestamp: record ? new Date(record.timestamp).toISOString() : null }; }) };
 }
 module.exports = { SITE, LOCK, localClock, punctualAt, openAt, locationInput, validateLocation, challengeFor, validChallenge, weekWithRecords };

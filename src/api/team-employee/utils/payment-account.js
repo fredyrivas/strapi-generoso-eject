@@ -43,7 +43,8 @@ function paymentChange(value) {
 
 function paymentDto(entry) {
   const payment = paymentAccount(entry.paymentAccount);
-  return { employeeDocumentId: entry.documentId, configured: payment.monthlySalary !== null && payment.restDay !== null && payment.payGroup !== null, payment };
+  // Producción doesn't share tips or shift bonuses; the summary uses this to skip them.
+  return { employeeDocumentId: entry.documentId, configured: payment.monthlySalary !== null && payment.restDay !== null && payment.payGroup !== null, production: entry.teamRole === 'production', payment };
 }
 
 /** Weekly lists must be dated inside their Monday-to-Sunday week. */

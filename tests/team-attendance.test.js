@@ -280,3 +280,18 @@ test('administrative arrivals are rejected on the configured rest day', async ()
   assert.equal(h.state.records.length, 0);
   assert.equal((await h.service.adminRecord('employee-1', '2026-10-27', { status: 'on_time' })).status, 'recorded');
 });
+
+test('Producción is punctual strictly before 16:05:59 and can check in until 20:00', async () => {
+  for (const [iso, punctual, open] of [['2026-10-28T14:00:00Z', true, true], ['2026-10-28T22:05:58.999Z', true, true], ['2026-10-28T22:05:59Z', false, true], ['2026-10-29T01:59:59.999Z', false, true], ['2026-10-29T02:00:00Z', false, false]]) { assert.equal(punctualAt(new Date(iso), true), punctual); assert.equal(openAt(new Date(iso), true), open); }
+  const h = harness(); h.entry.teamRole = 'production'; h.now = new Date('2026-10-28T22:00:00Z');
+  assert.equal((await h.service.welcomeForAccount(h.account.id)).checkinAvailable, true);
+  const recorded = await h.service.record(h.account.id, h.input()); assert.equal(recorded.checkin.punctual, true); assert.equal(h.state.records[0].punctual, true);
+  assert.equal((await h.service.welcomeForAccount(h.account.id)).week.days[2].status, 'on_time');
+  const closed = harness(); closed.entry.teamRole = 'production'; closed.now = new Date('2026-10-29T02:00:00Z');
+  await assert.rejects(closed.service.record(closed.account.id, closed.input()), /8:00 p\. m\./); assert.equal(closed.state.records.length, 0);
+});
+test('administrative arrivals for Producción use 16:00 puntual and 17:00 con retraso', async () => {
+  const h = harness(); h.entry.teamRole = 'production';
+  assert.deepEqual((await h.service.adminRecord('employee-1', '2026-10-26', { status: 'on_time' })).checkin, { date: '2026-10-26', timestamp: '2026-10-26T22:00:00.000Z', kind: 'normal', punctual: true });
+  assert.deepEqual((await h.service.adminRecord('employee-1', '2026-10-26', { status: 'late' })).checkin, { date: '2026-10-26', timestamp: '2026-10-26T23:00:00.000Z', kind: 'normal', punctual: false });
+});

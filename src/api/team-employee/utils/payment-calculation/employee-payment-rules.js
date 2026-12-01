@@ -7,6 +7,8 @@ const base_salaries_1 = require("./base-salaries");
 exports.EMPLOYEE_PUNCTUALITY_BONUS = 100;
 const workingDaysPerWeek = 6;
 const punctualityCutoff = 8 * 3600 + 5 * 60 + 59;
+// Producción arrives in the afternoon: punctual strictly before 16:05:59.
+const productionPunctualityCutoff = 16 * 3600 + 5 * 60 + 59;
 function validDate(value) {
     if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
         throw new RangeError("La fecha del registro no es válida.");
@@ -38,7 +40,8 @@ function calculateEmployeePaymentRules(input) {
         throw new RangeError("El sueldo mensual debe ser un importe no negativo.");
     if (!Number.isInteger(input.restDay) || input.restDay < 0 || input.restDay > 6)
         throw new RangeError("Selecciona un día de descanso de lunes a domingo.");
-    if (input.payGroup !== "fixed" && input.payGroup !== "auxiliary")
+    const production = input.production === true;
+    if (!production && input.payGroup !== "fixed" && input.payGroup !== "auxiliary")
         throw new RangeError("El grupo de reparto debe ser fijo o auxiliar.");
     const week = (0, base_salaries_1.baseSalariesWeek)(input.referenceDate);
     const base = (0, base_salaries_1.calculateBaseSalariesRows)(input.baseDays);
@@ -54,7 +57,7 @@ function calculateEmployeePaymentRules(input) {
         const kind = record.kind ?? "normal";
         // Recompute from the timestamp: legacy punctual flags use a different inclusive boundary.
         // Illness eligibility does not depend on a timestamp or the normal check-in restrictions.
-        records.set(record.date, { kind, punctual: kind === "normal" && localCheckin(record) < punctualityCutoff });
+        records.set(record.date, { kind, punctual: kind === "normal" && localCheckin(record) < (production ? productionPunctualityCutoff : punctualityCutoff) });
     }
     const days = week.days.map((day, dayIndex) => {
         const record = records.get(day.date);
@@ -63,8 +66,9 @@ function calculateEmployeePaymentRules(input) {
         const sick = !rest && record?.kind === "sick";
         const punctual = normal && record.punctual;
         const baseDay = base.days[dayIndex];
-        const members = input.payGroup === "fixed" ? baseDay.input.fixedMembers : baseDay.input.auxiliaryMembers;
+        const members = production ? 0 : input.payGroup === "fixed" ? baseDay.input.fixedMembers : baseDay.input.auxiliaryMembers;
         // A group captured with zero members gets no share that day ($0); an uncaptured count stays pending.
+        // Producción never shares, so its tips and shift bonus are always $0.
         const allocationAvailable = members !== null && members > 0;
         const tips = normal && members !== 0 ? allocationAvailable ? baseDay.values.individualTips : null : 0;
         const shiftBonus = normal && members !== 0 ? allocationAvailable
@@ -74,7 +78,7 @@ function calculateEmployeePaymentRules(input) {
             ...day, dayIndex,
             status: rest ? "rest" : sick ? "sick" : normal ? punctual ? "on_time" : "late" : "no_record",
             countsForSalary: normal || sick,
-            receivesTips: normal,
+            receivesTips: normal && !production,
             punctual,
             tips,
             shiftBonus,
@@ -107,6 +111,7 @@ function calculateEmployeePaymentRules(input) {
         days,
         attendance: { normalDays, sickDays, punctualDays, lateDays, paidRestDays, paidDays },
         monthlySalary: input.monthlySalary, weeklySalary, dailySalary, salary,
+        receivesTips: !production,
         tips, shiftBonus,
         punctuality: lateDays > 0 ? "none" : punctualDays === workingDaysPerWeek ? "full" : punctualDays > 0 ? "partial" : "none",
         punctualityBonus,

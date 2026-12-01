@@ -27,7 +27,9 @@ module.exports = ({ strapi, clock = () => new Date() }) => {
       // A published week keeps the salary configuration it was published with.
       const configuration = week?.configuration ? paymentAccount({ revision: 0, ...week.configuration }) : account.payment;
       const adjustments = weekStart ? paymentAdjustments(week?.adjustments ?? null, weekStart) : emptyPaymentAdjustments();
-      const missingConfiguration = CONFIGURATION.filter(field => configuration[field] === null);
+      const production = account.production === true;
+      // Producción has no pay group: it never shares tips or shift bonuses.
+      const missingConfiguration = CONFIGURATION.filter(field => configuration[field] === null && !(production && field === 'payGroup'));
       const metadata = {
         employeeDocumentId: account.employeeDocumentId,
         weekStart,
@@ -37,6 +39,7 @@ module.exports = ({ strapi, clock = () => new Date() }) => {
         adjustmentsRevision: week?.revision ?? 0,
         baseRevision: row?.revision ?? null,
         missingConfiguration,
+        receivesTips: !production,
         adjustments: calculateEmployeePaymentAdjustments(null, adjustments),
       };
       if (missingConfiguration.length || !row) return consume({ ...metadata, status: missingConfiguration.length ? 'unconfigured' : 'base_pending', calculation: null }, week, []);
@@ -56,6 +59,7 @@ module.exports = ({ strapi, clock = () => new Date() }) => {
           monthlySalary: configuration.monthlySalary,
           restDay: configuration.restDay,
           payGroup: configuration.payGroup,
+          production,
           baseDays: base.days,
           checkins: rows.map(row => ({ date: row.date, timestamp: row.timestamp, kind: attendanceKind(row.kind) })),
         });

@@ -219,3 +219,19 @@ test('missing settings/base or eligible tips keep final totals unknown rather th
     assert.equal(result.adjustments.total, null); assert.equal(result.adjustments.deposit, null); assert.equal(result.adjustments.extraPayTotal, 50); assert.equal(result.adjustments.consumptionTotal, 20);
   }
 });
+
+test('Producción gets salary and punctuality before 16:05:59 without tips, shift bonus or pay group', async () => {
+  const h = harness();
+  Object.assign(h.state.employees[0], { teamRole: 'production', paymentAccount: { revision: 3, monthlySalary: 8000, restDay: 0, payGroup: null } });
+  h.state.records = [1, 2, 3, 4, 5, 6].map(day => ({ ...normal(day), timestamp: `2026-10-${19 + day}T22:05:58Z` }));
+  const result = await h.service.readForAccount(2);
+  assert.equal(result.status, 'ready'); assert.deepEqual(result.missingConfiguration, []); assert.equal(result.receivesTips, false);
+  assert.equal(result.calculation.tips, 0); assert.equal(result.calculation.shiftBonus, 0); assert.equal(result.calculation.receivesTips, false);
+  assert.equal(result.calculation.attendance.paidDays, 7); close(result.calculation.punctualityBonus, 100);
+  close(result.calculation.subtotal, 2000 + 100);
+  h.state.records[0].timestamp = '2026-10-20T22:05:59Z';
+  const late = await h.service.readForAccount(2);
+  assert.equal(late.calculation.days[1].status, 'late'); assert.equal(late.calculation.punctualityBonus, 0);
+  h.state.employees[0].paymentAccount = { revision: 3, monthlySalary: null, restDay: 0, payGroup: null };
+  assert.deepEqual((await h.service.readForAccount(2)).missingConfiguration, ['monthlySalary']);
+});

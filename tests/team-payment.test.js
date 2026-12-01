@@ -178,7 +178,7 @@ test('each active account can read only its linked current settings', async () =
   assert.equal(first.payment.monthlySalary, 8000);
   assert.equal(second.employeeDocumentId, 'employee-3');
   assert.equal(second.payment.monthlySalary, 6000);
-  assert.deepEqual(Object.keys(first).sort(), ['configured', 'employeeDocumentId', 'payment']);
+  assert.deepEqual(Object.keys(first).sort(), ['configured', 'employeeDocumentId', 'payment', 'production']);
 });
 
 test('employees cannot administer salary and blocked, inactive or unconfirmed users cannot read their account', async () => {
