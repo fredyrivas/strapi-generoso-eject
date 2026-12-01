@@ -1,6 +1,6 @@
 'use strict';
 const { errors: { ApplicationError, NotFoundError } } = require('@strapi/utils');
-const { LOCK } = require('../utils/attendance');
+const { LOCK, punctualAt } = require('../utils/attendance');
 const { attendanceKind } = require('../utils/attendance-kind');
 const { paymentAccount, paymentAdjustments } = require('../utils/payment-account');
 const { storedSnapshot, weekStartInput, currentWeekStart } = require('../../team-salary-week/utils/input');
@@ -42,16 +42,21 @@ module.exports = ({ strapi, clock = () => new Date() }) => {
         receivesTips: !production,
         adjustments: calculateEmployeePaymentAdjustments(null, adjustments),
       };
-      if (missingConfiguration.length || !row) return consume({ ...metadata, status: missingConfiguration.length ? 'unconfigured' : 'base_pending', calculation: null }, week, []);
-      const snapshot = storedSnapshot(row);
-      const base = row.weekStatus === 'published' ? snapshot : await withFixedAttendance(strapi, snapshot, clock(), row.manualFixedDays);
-      const range = baseSalariesWeek(weekStart);
-      const rows = await strapi.documents(ATTENDANCE).findMany({
+      if (missingConfiguration.length) return consume({ ...metadata, status: 'unconfigured', calculation: null }, week, []);
+      const range = weekStart ? baseSalariesWeek(weekStart) : null;
+      const rows = range ? await strapi.documents(ATTENDANCE).findMany({
         filters: { employee: { documentId: account.employeeDocumentId }, date: { $gte: range.start, $lt: range.endExclusive } },
         fields: ['date', 'timestamp', 'kind'], sort: ['date:asc'], limit: 8,
-      });
+      }) : [];
       // A week has at most seven daily records; don't silently truncate duplicates.
       if (rows.length > 7) throw new ApplicationError('Revisa los registros de asistencia del empleado.');
+      if (!row) {
+        // Without a base week the editor still shows each recorded day's arrival.
+        const checkins = rows.map(entry => ({ date: entry.date, status: attendanceKind(entry.kind) === 'sick' ? 'sick' : punctualAt(new Date(entry.timestamp), production) ? 'on_time' : 'late' }));
+        return consume({ ...metadata, status: 'base_pending', calculation: null, checkins }, week, []);
+      }
+      const snapshot = storedSnapshot(row);
+      const base = row.weekStatus === 'published' ? snapshot : await withFixedAttendance(strapi, snapshot, clock(), row.manualFixedDays);
       let calculation;
       try {
         calculation = calculateEmployeePaymentRules({

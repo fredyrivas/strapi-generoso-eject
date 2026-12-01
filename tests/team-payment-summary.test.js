@@ -88,8 +88,11 @@ test('employees cannot open weeks in capture; admins can, and the default admin 
   close(admin.calculation.days[1].tips, 58.25);
   assert.equal(admin.weekStart, '2026-11-02'); assert.equal(admin.weekStatus, 'draft'); assert.deepEqual(admin.weeks, ['2026-10-19']);
   assert.equal(admin.adjustmentsRevision, 0); assert.deepEqual(admin.adjustments.consumptions, []);
+  h.state.records.push({ employee: 'employee-2', date: '2026-10-28', timestamp: '2026-10-28T15:00:00Z', kind: 'normal' });
   const empty = await h.service.readForEmployee('employee-2', 1, '2026-10-26');
   assert.equal(empty.status, 'base_pending'); assert.equal(empty.weekStatus, 'draft'); assert.equal(empty.baseRevision, null);
+  // Without a base the editor still needs each recorded arrival.
+  assert.ok(empty.checkins.some(entry => entry.date === '2026-10-28' && entry.status === 'late'));
   assert.equal((await h.service.readForEmployee('employee-2', 1, '2026-10-19')).weekStatus, 'published');
 });
 
