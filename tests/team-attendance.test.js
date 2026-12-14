@@ -295,3 +295,32 @@ test('administrative arrivals for Producción use 16:00 puntual and 17:00 con re
   assert.deepEqual((await h.service.adminRecord('employee-1', '2026-10-26', { status: 'on_time' })).checkin, { date: '2026-10-26', timestamp: '2026-10-26T22:00:00.000Z', kind: 'normal', punctual: true });
   assert.deepEqual((await h.service.adminRecord('employee-1', '2026-10-26', { status: 'late' })).checkin, { date: '2026-10-26', timestamp: '2026-10-26T23:00:00.000Z', kind: 'normal', punctual: false });
 });
+
+test('an administrative absence replaces any arrival, persists without a check-in and cannot be overwritten by self-service', async () => {
+  for (const previous of ['on_time', 'late', 'sick', null]) {
+    const h = harness();
+    if (previous) await h.service.adminRecord('employee-1', '2026-10-28', { status: previous });
+    const input = h.input();
+    const result = await h.service.adminRecord('employee-1', '2026-10-28', { status: 'absent' });
+    assert.equal(result.checkin.kind, 'absent'); assert.equal(result.checkin.punctual, false);
+    assert.equal(h.state.records.length, 1);
+    const welcome = await h.service.welcomeForAccount(h.account.id);
+    assert.equal(welcome.checkinAvailable, false); assert.equal(welcome.challenge, null);
+    assert.equal(welcome.week.days[2].status, 'absent'); assert.equal(welcome.week.days[2].timestamp, null);
+    for (const operation of [() => h.service.record(h.account.id, input), () => h.service.reportSick(h.account.id, {})]) {
+      const response = await operation(); assert.equal(response.status, 'already_registered'); assert.equal(response.checkin.kind, 'absent');
+    }
+    assert.equal(h.state.records.length, 1); assert.equal(h.state.records[0].kind, 'absent');
+    assert.equal((await h.service.adminRecord('employee-1', '2026-10-28', { status: 'on_time' })).checkin.kind, 'normal');
+  }
+});
+
+test('GPS uncertainty must fit inside the geofence and a remote or imprecise position never creates an arrival', async () => {
+  const latitudeAt = meters => SITE.latitude + meters / 6371000 * 180 / Math.PI;
+  for (const [distance, accuracy, accepted] of [[0, 5, true], [60, 5, true], [60, 20, false], [71, 1, false], [1000, 5, false], [0, 71, false]]) {
+    const h = harness();
+    const record = h.service.record(h.account.id, { ...h.input(), latitude: latitudeAt(distance), accuracy });
+    if (accepted) { assert.equal((await record).status, 'recorded'); assert.equal(h.state.records.length, 1); }
+    else { await assert.rejects(record, { name: 'ValidationError' }); assert.equal(h.state.records.length, 0); }
+  }
+});

@@ -238,3 +238,15 @@ test('Producción gets salary and punctuality before 16:05:59 without tips, shif
   h.state.employees[0].paymentAccount = { revision: 3, monthlySalary: null, restDay: 0, payGroup: null };
   assert.deepEqual((await h.service.readForAccount(2)).missingConfiguration, ['monthlySalary']);
 });
+
+test('an absence cancels pay for that day and the weekly punctuality bonus, and stays visible without a base', async () => {
+  const h = harness(); h.state.records[5] = { ...normal(6), kind: 'absent' };
+  const { calculation } = await h.service.readForAccount(2);
+  assert.equal(calculation.days[6].status, 'absent'); assert.equal(calculation.days[6].countsForSalary, false);
+  assert.equal(calculation.days[6].tips, 0); assert.equal(calculation.days[6].shiftBonus, 0);
+  assert.equal(calculation.attendance.paidDays, 6); close(calculation.salary, 8000 / 28 * 6);
+  assert.equal(calculation.punctualityBonus, 0); assert.equal(calculation.punctuality, 'none');
+  h.state.bases = [];
+  const pending = await h.service.readForEmployee('employee-2', 1, '2026-10-19');
+  assert.equal(pending.checkins[5].status, 'absent');
+});

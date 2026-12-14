@@ -50,7 +50,7 @@ function calculateEmployeePaymentRules(input) {
         validDate(record.date);
         if (record.date < week.start || record.date >= week.endExclusive)
             continue;
-        if (record.kind !== undefined && record.kind !== "normal" && record.kind !== "sick")
+        if (record.kind !== undefined && record.kind !== "normal" && record.kind !== "sick" && record.kind !== "absent")
             throw new RangeError("El tipo de check-in no es válido.");
         if (records.has(record.date))
             throw new RangeError("Hay más de un registro para el mismo día; revisa la asistencia.");
@@ -76,7 +76,7 @@ function calculateEmployeePaymentRules(input) {
             : null : 0;
         return {
             ...day, dayIndex,
-            status: rest ? "rest" : sick ? "sick" : normal ? punctual ? "on_time" : "late" : "no_record",
+            status: rest ? "rest" : record?.kind === "absent" ? "absent" : sick ? "sick" : normal ? punctual ? "on_time" : "late" : "no_record",
             countsForSalary: normal || sick,
             receivesTips: normal && !production,
             punctual,
@@ -93,8 +93,9 @@ function calculateEmployeePaymentRules(input) {
     const weeklySalary = input.monthlySalary / 4;
     const dailySalary = weeklySalary / 7;
     const salary = dailySalary * paidDays;
-    // A single late day cancels the whole weekly bonus, regardless of sick days.
-    const punctualityBonus = lateDays > 0 ? 0 : exports.EMPLOYEE_PUNCTUALITY_BONUS * punctualDays / workingDaysPerWeek;
+    // Only illness allows a proportional bonus. Missing days or a single late arrival cancel it.
+    const bonusEligible = lateDays === 0 && normalDays + sickDays === workingDaysPerWeek;
+    const punctualityBonus = bonusEligible ? exports.EMPLOYEE_PUNCTUALITY_BONUS * punctualDays / workingDaysPerWeek : 0;
     const sum = (field) => {
         let total = 0;
         for (const day of days) {
@@ -113,7 +114,7 @@ function calculateEmployeePaymentRules(input) {
         monthlySalary: input.monthlySalary, weeklySalary, dailySalary, salary,
         receivesTips: !production,
         tips, shiftBonus,
-        punctuality: lateDays > 0 ? "none" : punctualDays === workingDaysPerWeek ? "full" : punctualDays > 0 ? "partial" : "none",
+        punctuality: !bonusEligible ? "none" : punctualDays === workingDaysPerWeek ? "full" : punctualDays > 0 ? "partial" : "none",
         punctualityBonus,
         // Personal extras, consumptions and cash/deposit will be applied in the account step.
         subtotal: tips === null || shiftBonus === null ? null : salary + tips + shiftBonus + punctualityBonus,

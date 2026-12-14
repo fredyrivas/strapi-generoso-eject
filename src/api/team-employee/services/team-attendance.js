@@ -14,7 +14,7 @@ const attendanceDto = (row, production = false) => ({ date: row.date, timestamp:
 const accountBinding = (id, documentId) => createHash('sha256').update('team-account:' + id + ':' + documentId).digest('hex');
 // Administrative arrivals use fixed Mexico City times on either side of the punctuality limit.
 // Producción's hours are eight hours later (16:00 puntual, 17:00 con retraso).
-const ADMIN_ARRIVALS = { on_time: { hour: 8, kind: 'normal', punctual: true }, late: { hour: 9, kind: 'normal', punctual: false }, sick: { hour: 8, kind: 'sick', punctual: false } };
+const ADMIN_ARRIVALS = { on_time: { hour: 8, kind: 'normal', punctual: true }, late: { hour: 9, kind: 'normal', punctual: false }, sick: { hour: 8, kind: 'sick', punctual: false }, absent: { hour: 8, kind: 'absent', punctual: false } };
 const PRODUCTION_HOUR_OFFSET = 8;
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && new Date(value + 'T12:00:00Z').toISOString().slice(0, 10) === value;
 function adminArrival(date, status, production = false) {
@@ -97,7 +97,7 @@ module.exports = ({ strapi, clock = () => new Date() }) => {
     async adminRecord(documentId, date, input) {
       if (typeof documentId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(documentId)) throw new ValidationError('La persona seleccionada no es válida.');
       if (!validDate(date)) throw new ValidationError('La fecha debe tener formato AAAA-MM-DD.');
-      if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).join() !== 'status' || !Object.hasOwn(ADMIN_ARRIVALS, input.status)) throw new ValidationError('El registro solo acepta puntual, con retraso o enfermedad.');
+      if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).join() !== 'status' || !Object.hasOwn(ADMIN_ARRIVALS, input.status)) throw new ValidationError('El registro solo acepta puntual, con retraso, enfermedad o falta.');
       if (date > localClock(clock()).date) throw new ValidationError('No se puede registrar asistencia en días futuros.');
       adminArrival(date, input.status);
       return strapi.db.transaction(async ({ trx }) => {

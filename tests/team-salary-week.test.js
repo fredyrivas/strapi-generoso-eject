@@ -228,7 +228,7 @@ test('draft fixed members count unique Servicio arrivals regardless of pay group
     arrival('employee-4', 'production'), arrival('employee-5', 'employee', 'auxiliary'), arrival('employee-6', 'employee', 'fixed', 0),
     { ...arrival('employee-7'), date: '2026-11-04' },
     { date: '2026-11-02', kind: 'normal', employee: { documentId: 'employee-8', teamRole: 'employee', paymentAccount: null } },
-    arrival('employee-9', 'operative'), arrival('employee-10', 'admin'),
+    arrival('employee-9', 'operative'), arrival('employee-10', 'admin'), { ...arrival('employee-11'), kind: 'absent' },
     { ...arrival('employee-1'), date: '2026-11-03' });
   const input = week('2026-11-02');
   input.days[0].input = { cardTips: 100, cashTips: 40, fixedMembers: 99, auxiliaryMembers: 2, bonuses: 15 };

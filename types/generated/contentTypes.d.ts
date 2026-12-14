@@ -1282,7 +1282,7 @@ export interface ApiTeamCheckinTeamCheckin extends Struct.CollectionTypeSchema {
     > &
       Schema.Attribute.Required &
       Schema.Attribute.Private;
-    kind: Schema.Attribute.Enumeration<['normal', 'sick']> &
+    kind: Schema.Attribute.Enumeration<['normal', 'sick', 'absent']> &
       Schema.Attribute.Private &
       Schema.Attribute.DefaultTo<'normal'>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;

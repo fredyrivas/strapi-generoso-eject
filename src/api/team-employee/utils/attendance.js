@@ -26,6 +26,7 @@ function validateLocation({ latitude, longitude, accuracy }) {
   const a = Math.sin(rad(latitude - SITE.latitude) / 2) ** 2 + Math.cos(rad(SITE.latitude)) * Math.cos(rad(latitude)) * Math.sin(rad(longitude - SITE.longitude) / 2) ** 2;
   const distance = 6371000 * 2 * Math.atan2(Math.sqrt(Math.min(1, a)), Math.sqrt(Math.max(0, 1 - a)));
   if (distance > SITE.radius) throw new ValidationError('Debes estar a menos de 70 metros de Generoso para registrar tu llegada.');
+  if (distance + accuracy > SITE.radius) throw new ValidationError('La precisión de tu ubicación rebasa el rango de 70 metros. Acércate a la entrada e intenta de nuevo.');
 }
 function signature(secret, hash, date, expires, nonce) { return createHmac('sha256', secret).update(['team-checkin-v1', hash, date, expires, nonce].join(':')).digest('base64url'); }
 function challengeFor(secret, hash, now) {
@@ -40,6 +41,6 @@ function validChallenge(secret, hash, challenge, now) {
 }
 function weekWithRecords(records, now, weekStart = null, production = false) {
   const week = currentWeek(now, weekStart);
-  return { ...week, days: week.days.map(day => { const record = records.find(record => record.date === day.date); return { ...day, status: record ? attendanceKind(record.kind) === 'sick' ? 'sick' : punctualAt(new Date(record.timestamp), production) ? 'on_time' : 'late' : day.date > week.today ? 'upcoming' : 'no_record', timestamp: record ? new Date(record.timestamp).toISOString() : null }; }) };
+  return { ...week, days: week.days.map(day => { const record = records.find(record => record.date === day.date); return { ...day, status: record ? attendanceKind(record.kind) === 'absent' ? 'absent' : attendanceKind(record.kind) === 'sick' ? 'sick' : punctualAt(new Date(record.timestamp), production) ? 'on_time' : 'late' : day.date > week.today ? 'upcoming' : 'no_record', timestamp: record && attendanceKind(record.kind) !== 'absent' ? new Date(record.timestamp).toISOString() : null }; }) };
 }
 module.exports = { SITE, LOCK, localClock, punctualAt, openAt, locationInput, validateLocation, challengeFor, validChallenge, weekWithRecords };
