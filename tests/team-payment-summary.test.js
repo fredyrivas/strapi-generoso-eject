@@ -24,7 +24,9 @@ function harness() {
   const strapi = {
     documents(uid) {
       if (uid === E) return {
-        findMany: async ({ filters }) => structuredClone(state.employees.filter(entry => filters.documentId.$in.includes(entry.documentId))),
+        findMany: async ({ filters }) => structuredClone(state.employees.filter(entry => filters.documentId
+          ? filters.documentId.$in.includes(entry.documentId)
+          : filters.status.$in.includes(entry.status) && entry.teamRole !== 'operative')),
         findFirst: async ({ filters }) => populated(state.employees.find(entry => entry.accountId === filters.account.id)),
         findOne: async ({ documentId }) => populated(state.employees.find(entry => entry.documentId === documentId)),
       };
@@ -32,13 +34,16 @@ function harness() {
         findMany: async ({ filters, sort }) => { assert.deepEqual(filters, { weekStatus: 'published' }); assert.deepEqual(sort, ['weekStart:desc']); return structuredClone(state.bases.filter(row => row.weekStatus === 'published').sort((a, b) => b.weekStart.localeCompare(a.weekStart))); },
         findFirst: async ({ filters, fields }) => { assert.deepEqual(fields, ['weekStart', 'weekStatus', 'revision', 'days', 'manualFixedDays']); return structuredClone(state.bases.find(row => row.weekStart === filters.weekStart) ?? null); },
       };
-      if (uid === P) return { findFirst: async ({ filters }) => structuredClone(state.weeks.find(row => row.weekKey === filters.weekKey) ?? null) };
+      if (uid === P) return {
+        findFirst: async ({ filters }) => structuredClone(state.weeks.find(row => row.weekKey === filters.weekKey) ?? null),
+        findMany: async ({ filters }) => structuredClone(state.weeks.filter(row => row.weekStart === filters.weekStart)),
+      };
       assert.equal(uid, A);
       return { findMany: async query => {
         assert.deepEqual(state.locks.slice(-2), [LOCK, 'generoso:team:base-salaries']);
-        if (query.filters.employee.teamRole === 'employee') {
+        if (!query.filters.employee || query.filters.employee.teamRole === 'employee') {
           assert.deepEqual(query.fields, ['date', 'kind']);
-          return state.records.filter(row => row.date >= query.filters.date.$gte && row.date < query.filters.date.$lt && row.date <= query.filters.date.$lte)
+          return state.records.filter(row => row.date >= query.filters.date.$gte && row.date < query.filters.date.$lt && (!query.filters.date.$lte || row.date <= query.filters.date.$lte))
             .map(row => ({ ...row, employee: { documentId: row.employee } }));
         }
         assert.deepEqual(query.fields, ['date', 'timestamp', 'kind']); assert.equal(query.limit, 8);
@@ -144,6 +149,45 @@ test('admin can read saved attendance when the weekly payment is missing a salar
   assert.deepEqual(result.missingConfiguration, ['monthlySalary']);
   assert.equal(result.calculation, null);
   assert.deepEqual(result.checkins, [{ date: '2026-10-20', status: 'on_time' }, { date: '2026-10-21', status: 'absent' }]);
+});
+
+test('a production auxiliary receives one share and all tips and shift bonuses reconcile to the cent', async () => {
+  const h = harness(), weekStart = '2026-12-14';
+  h.state.employees[0].paymentAccount = { revision: 1, monthlySalary: 8800, restDay: 0, payGroup: 'fixed' };
+  h.state.employees[1].paymentAccount = { revision: 1, monthlySalary: 8800, restDay: 6, payGroup: null };
+  h.state.employees[1].teamRole = 'production';
+  const secondFixed = { ...h.state.employees[0], documentId: 'fixed-2' };
+  h.state.employees.push(secondFixed);
+  const inputs = [[0, 0, 0, 0, 0], [257, 165, 1, 0, 100], [173, 70, 2, 1, 0], [350, 313, 2, 1, 200], [330, 134, 2, 1, 300], [353, 112, 2, 1, 100], [227, 465, 2, 0, 300]];
+  h.state.bases.push({ weekStart, weekStatus: 'published', revision: 8, days: inputs.map(([cardTips, cashTips, fixedMembers, auxiliaryMembers, bonuses], dayIndex) => ({
+    dayIndex, input: { cardTips, cashTips, fixedMembers, auxiliaryMembers, bonuses },
+  })) });
+  const record = (employee, days, hour) => days.map(day => ({ employee, date: `2026-12-${day}`, timestamp: `2026-12-${day}T${hour}:00:00Z`, kind: 'normal' }));
+  h.state.records = [...record('employee-2', [15, 16, 17, 18, 19, 20], 14), ...record('fixed-2', [16, 17, 18, 19, 20], 14), ...record('employee-3', [14, 15, 16, 17, 18, 19], 23)];
+  const before = await h.service.readForEmployee('employee-3', 1, weekStart);
+  assert.equal(before.receivesTips, false);
+  assert.equal(before.auxiliaryShareAvailable, true);
+  h.state.weeks.push({ weekStart, weekKey: 'employee-3:' + weekStart, revision: 1, adjustments: { ...adjustments(), consumptions: [], extraPayments: [], cash: 0, auxiliaryShare: true } });
+
+  const auxiliary = await h.service.readForAccount(3, weekStart);
+  assert.equal(auxiliary.receivesTips, true);
+  assert.equal(auxiliary.auxiliaryShareAvailable, undefined);
+  assert.equal(auxiliary.calculation.salary, 2200);
+  assert.equal(auxiliary.calculation.tips, 597.60);
+  assert.equal(auxiliary.calculation.shiftBonus, 180);
+  assert.equal(auxiliary.adjustments.deposit, 2977.60);
+  const people = [await h.service.readForEmployee('employee-2', 1, weekStart), await h.service.readForEmployee('fixed-2', 1, weekStart)];
+  const sumCents = concept => [auxiliary, ...people].reduce((sum, person) => sum + Math.round(person.calculation[concept] * 100), 0);
+  assert.equal(sumCents('tips'), 288985);
+  assert.equal(sumCents('shiftBonus'), 100000);
+
+  h.state.employees.push({ ...h.state.employees[1], documentId: 'duplicate-aux' });
+  h.state.records.push(...record('duplicate-aux', [16, 17], 23));
+  h.state.weeks.push({ ...h.state.weeks.at(-1), weekKey: 'duplicate-aux:' + weekStart });
+  const overbooked = await h.service.readForEmployee('employee-3', 1, weekStart);
+  assert.equal(overbooked.status, 'pending');
+  assert.equal(overbooked.calculation.tips, null);
+  assert.equal(overbooked.adjustments.deposit, null);
 });
 
 test('without a published week the payment stays pending and reading never creates a base', async () => {

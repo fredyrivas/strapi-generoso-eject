@@ -81,6 +81,20 @@ function harness({ failCreate = false, failUpdate = false, clock = () => new Dat
 const week = (weekStart = '2026-10-26') => emptySnapshot(weekStart);
 const strip = ({ weekStatus, releasedAt, history, automaticBonusDays, manualFixedDays, ...snapshot }) => snapshot;
 
+test('a weekly auxiliary assignment moves a service check-in out of the automatic fixed count', async () => {
+  const weekStart = '2026-12-14';
+  const h = harness({ clock: () => new Date('2026-12-21T18:00:00Z') });
+  const employee = h.state.employees[0];
+  h.state.attendance.push({ date: '2026-12-16', kind: 'normal', employee });
+  const input = week(weekStart);
+  input.days[2].input.auxiliaryMembers = 1;
+  assert.equal((await h.service.save(input, admin)).days[2].input.fixedMembers, 1);
+  h.state.weeks.push({ weekStart, weekKey: employee.documentId + ':' + weekStart, adjustments: { auxiliaryShare: true } });
+  const assigned = await h.service.read(weekStart);
+  assert.equal(assigned.days[2].input.fixedMembers, 0);
+  assert.equal(assigned.days[2].input.auxiliaryMembers, 1);
+});
+
 test('the default payment week is the newest published Monday or the current week when none is published', async () => {
   const h = harness();
   const currentWeek = '2026-11-02';

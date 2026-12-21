@@ -1,14 +1,15 @@
 'use strict';
-const { baseSalariesWeek, usesFixedAttendance } = require('../../team-employee/utils/payment-calculation/base-salaries');
+const { baseSalariesWeek, usesBalancedDistribution, usesFixedAttendance } = require('../../team-employee/utils/payment-calculation/base-salaries');
 const { attendanceKind } = require('../../team-employee/utils/attendance-kind');
+const { readDistributionWeeks } = require('../../team-employee/utils/payment-distribution');
 const ATTENDANCE = 'api::team-checkin.team-checkin';
 const EMPLOYEE = 'api::team-employee.team-employee';
 
-function fixedAttendanceDays(days, week, records, manualFixedDays = []) {
+function fixedAttendanceDays(days, week, records, manualFixedDays = [], auxiliaryIds = new Set()) {
   const people = new Map(week.days.map(({ date }) => [date, new Set()]));
   for (const { date, kind, employee } of records) {
     const present = people.get(date);
-    if (!present || employee?.teamRole !== 'employee' || attendanceKind(kind) !== 'normal') continue;
+    if (!present || employee?.teamRole !== 'employee' || auxiliaryIds.has(employee.documentId) || attendanceKind(kind) !== 'normal') continue;
     present.add(employee.documentId);
   }
   return days.map(day => {
@@ -41,7 +42,9 @@ async function withFixedAttendance(strapi, snapshot, now, manualFixedDays) {
       if (rows.length < limit) break;
     }
   }
-  return { ...snapshot, days: fixedAttendanceDays(snapshot.days, week, records, manualFixedDays) };
+  const assignments = usesBalancedDistribution(snapshot.weekStart) ? await readDistributionWeeks(strapi, snapshot.weekStart) : [];
+  const auxiliaryIds = new Set(assignments.filter(row => row.adjustments?.auxiliaryShare === true).map(row => row.weekKey.slice(0, -(snapshot.weekStart.length + 1))));
+  return { ...snapshot, days: fixedAttendanceDays(snapshot.days, week, records, manualFixedDays, auxiliaryIds) };
 }
 
 module.exports = { fixedAttendanceDays, withFixedAttendance };

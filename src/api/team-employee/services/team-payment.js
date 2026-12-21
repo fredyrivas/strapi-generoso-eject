@@ -3,7 +3,8 @@ const { errors: { ApplicationError, ValidationError, NotFoundError, ForbiddenErr
 const adminPolicy = require('../policies/team-admin');
 const { LOCK } = require('../utils/attendance');
 const { paymentAccount, paymentChange, paymentDto, paymentAdjustments } = require('../utils/payment-account');
-const { weekStartInput } = require('../../team-salary-week/utils/input');
+const { storedSnapshot, weekStartInput } = require('../../team-salary-week/utils/input');
+const { usesBalancedDistribution } = require('../utils/payment-calculation/base-salaries');
 const { actorLabel, recordChange } = require('../../team-salary-week/utils/history');
 const E = 'api::team-employee.team-employee', U = 'plugin::users-permissions.user', P = 'api::team-payment-week.team-payment-week', BASE = 'api::team-salary-week.team-salary-week';
 const FIELDS = ['documentId', 'fullName', 'status', 'teamRole', 'paymentAccount'];
@@ -104,6 +105,17 @@ module.exports = ({ strapi }) => {
         await authorizeAdmin(actorId);
         const current = await findWeek(documentId, change.weekStart);
         if ((current?.revision ?? 0) !== change.revision) throw new ApplicationError('Los ajustes de la semana cambiaron. Vuelve a consultarlos antes de guardar.', { code: 'TEAM_CONFLICT' });
+        const assigned = change.adjustments.auxiliaryShare === true;
+        const wasAssigned = current?.adjustments?.auxiliaryShare === true;
+        if (assigned !== wasAssigned) {
+          await trx.raw('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['generoso:team:base-salaries']);
+          const base = await strapi.documents(BASE).findFirst({ filters: { weekStart: change.weekStart }, fields: ['weekStart', 'weekStatus', 'revision', 'days'] });
+          if (assigned && (!usesBalancedDistribution(change.weekStart) || !base
+            || !storedSnapshot(base).days.some(day => day.input.auxiliaryMembers > 0))) throw new ValidationError('La asignación requiere al menos un auxiliar en Base sueldos.');
+          if (entry.teamRole === 'employee' && base?.weekStatus === 'published') throw new ValidationError('Regresa la semana a captura para cambiar los integrantes fijos y auxiliares.');
+          const confirmations = await strapi.documents(P).findFirst({ filters: { weekStart: change.weekStart, paymentStatus: { $notNull: true } }, fields: ['documentId'] });
+          if (confirmations) throw new ValidationError('La semana ya tiene pagos confirmados. Revisa el reparto antes de cambiar la asignación.');
+        }
         let saved;
         if (current) saved = await strapi.documents(P).update({ documentId: current.documentId, data: { adjustments: change.adjustments, revision: current.revision + 1 }, fields: WEEK_FIELDS });
         else {

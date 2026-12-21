@@ -3,6 +3,8 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BASE_SALARIES_TIME_ZONE = void 0;
 exports.usesFixedAttendance = usesFixedAttendance;
+exports.usesBalancedDistribution = usesBalancedDistribution;
+exports.distributionCents = distributionCents;
 exports.emptyBaseSalariesInput = emptyBaseSalariesInput;
 exports.baseSalariesWeek = baseSalariesWeek;
 exports.calculateBaseSalariesDay = calculateBaseSalariesDay;
@@ -12,6 +14,13 @@ exports.BASE_SALARIES_TIME_ZONE = "America/Mexico_City";
 // Earlier weeks retain the member counts entered during payroll capture.
 function usesFixedAttendance(weekStart) {
     return weekStart >= "2026-11-02";
+}
+/** Start with the week under review; retain previously calculated payroll. */
+function usesBalancedDistribution(weekStart) {
+    return weekStart >= "2026-12-14";
+}
+function distributionCents(amount) {
+    return Math.round(Number((amount * 100).toFixed(7)));
 }
 const dayLabels = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
 const inputFields = ["cardTips", "cashTips", "fixedMembers", "auxiliaryMembers", "bonuses"];
@@ -52,7 +61,7 @@ function baseSalariesWeek(selectedDate, now = new Date()) {
     };
 }
 /** Keep the sheet's intermediate precision; round only when presenting amounts. */
-function calculateBaseSalariesDay(input) {
+function calculateBaseSalariesDay(input, balanced = false) {
     const issues = [];
     const values = emptyBaseSalariesInput();
     for (const field of inputFields) {
@@ -85,8 +94,12 @@ function calculateBaseSalariesDay(input) {
     }
     let fixedBonus = null;
     if (bonuses !== null && auxiliaryMembers !== null) {
-        if (auxiliaryMembers > 0)
-            fixedBonus = bonuses * 0.7;
+        if (auxiliaryMembers > 0) {
+            if (!balanced)
+                fixedBonus = bonuses * 0.7;
+            else if (fixedMembers !== null)
+                fixedBonus = fixedMembers === 0 ? 0 : bonuses * 0.7 / fixedMembers;
+        }
         else if (nothingToDistribute)
             fixedBonus = 0;
         else if (fixedMembers === 0)
@@ -94,7 +107,7 @@ function calculateBaseSalariesDay(input) {
         else if (fixedMembers !== null)
             fixedBonus = bonuses / fixedMembers;
     }
-    const auxiliaryBonus = auxiliaryMembers === null ? null : auxiliaryMembers === 0 ? 0 : bonuses !== null ? bonuses * 0.3 : null;
+    const auxiliaryBonus = auxiliaryMembers === null ? null : auxiliaryMembers === 0 ? 0 : bonuses !== null ? bonuses * 0.3 / (balanced ? auxiliaryMembers : 1) : null;
     const fixedTotal = individualTips !== null && fixedBonus !== null ? individualTips + fixedBonus : null;
     const auxiliaryTotal = auxiliaryMembers === null ? null : auxiliaryMembers === 0 ? 0
         : individualTips !== null && auxiliaryBonus !== null ? individualTips + auxiliaryBonus : null;
@@ -106,7 +119,7 @@ function calculateBaseSalariesDay(input) {
     };
 }
 /** The seven editable rows belong to weekdays, independently of calendar dates. */
-function calculateBaseSalariesRows(records = []) {
+function calculateBaseSalariesRows(records = [], weekStart = "") {
     const inputs = new Map();
     for (const record of records) {
         if (!Number.isInteger(record.dayIndex) || record.dayIndex < 0 || record.dayIndex > 6)
@@ -117,7 +130,7 @@ function calculateBaseSalariesRows(records = []) {
     }
     const days = dayLabels.map((_label, dayIndex) => {
         const input = { ...(inputs.get(dayIndex) ?? emptyBaseSalariesInput()) };
-        return { dayIndex, input, ...calculateBaseSalariesDay(input) };
+        return { dayIndex, input, ...calculateBaseSalariesDay(input, usesBalancedDistribution(weekStart)) };
     });
     const sum = (field) => {
         let total = null;
@@ -149,6 +162,6 @@ function calculateBaseSalariesWeek(selectedDate, records = [], now = new Date())
             throw new RangeError("El día no pertenece a la semana seleccionada.");
         return { dayIndex, input: record.input };
     });
-    const calculation = calculateBaseSalariesRows(rows);
+    const calculation = calculateBaseSalariesRows(rows, week.start);
     return { ...week, ...calculation, days: calculation.days.map(day => ({ ...week.days[day.dayIndex], ...day })) };
 }

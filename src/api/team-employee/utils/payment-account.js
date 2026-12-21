@@ -50,10 +50,11 @@ function paymentDto(entry) {
 /** Weekly lists must be dated inside their Monday-to-Sunday week. */
 function paymentAdjustments(value, weekStart) {
   if (value == null) return emptyPaymentAdjustments();
-  if (!object(value) || !exactKeys(value, ADJUSTMENTS)) throw new ValidationError('Revisa consumos, pagos extra, efectivo y cancelaciones.');
+  if (!object(value) || !exactKeys(value, Object.hasOwn(value, 'auxiliaryShare') ? [...ADJUSTMENTS, 'auxiliaryShare'] : ADJUSTMENTS)
+    || (Object.hasOwn(value, 'auxiliaryShare') && typeof value.auxiliaryShare !== 'boolean')) throw new ValidationError('Revisa los ajustes de la semana.');
   try {
     const week = baseSalariesWeek(weekStart);
-    return { consumptions: paymentEntries(value.consumptions, 'consumos', week), extraPayments: paymentEntries(value.extraPayments, 'pagos extra', week), cash: paymentMoney(value.cash), cancellations: paymentCancellations(value.cancellations) };
+    return { consumptions: paymentEntries(value.consumptions, 'consumos', week), extraPayments: paymentEntries(value.extraPayments, 'pagos extra', week), cash: paymentMoney(value.cash), cancellations: paymentCancellations(value.cancellations), ...(value.auxiliaryShare ? { auxiliaryShare: true } : {}) };
   } catch (error) { throw new ValidationError(error instanceof RangeError ? error.message : 'Revisa los ajustes de la semana.'); }
 }
 

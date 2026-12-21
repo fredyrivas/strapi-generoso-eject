@@ -7,7 +7,8 @@ const { storedSnapshot, weekStartInput, currentWeekStart } = require('../../team
 const { withFixedAttendance } = require('../../team-salary-week/utils/fixed-attendance');
 const { calculateEmployeePaymentRules } = require('../utils/payment-calculation/employee-payment-rules');
 const { calculateEmployeePaymentAdjustments, emptyPaymentAdjustments } = require('../utils/payment-calculation/employee-payment-adjustments');
-const { baseSalariesWeek } = require('../utils/payment-calculation/base-salaries');
+const { baseSalariesWeek, usesBalancedDistribution } = require('../utils/payment-calculation/base-salaries');
+const { readPaymentDistribution } = require('../utils/payment-distribution');
 const BASE = 'api::team-salary-week.team-salary-week', ATTENDANCE = 'api::team-checkin.team-checkin';
 const CONFIGURATION = ['monthlySalary', 'restDay', 'payGroup'];
 
@@ -28,8 +29,11 @@ module.exports = ({ strapi, clock = () => new Date() }) => {
       const configuration = week?.configuration ? paymentAccount({ revision: 0, ...week.configuration }) : account.payment;
       const adjustments = weekStart ? paymentAdjustments(week?.adjustments ?? null, weekStart) : emptyPaymentAdjustments();
       const production = account.production === true;
+      const balanced = weekStart !== null && usesBalancedDistribution(weekStart);
+      const auxiliaryShare = balanced && adjustments.auxiliaryShare === true;
       // Producción has no pay group: it never shares tips or shift bonuses.
-      const missingConfiguration = CONFIGURATION.filter(field => configuration[field] === null && !(production && field === 'payGroup'));
+      const missingConfiguration = CONFIGURATION.filter(field => configuration[field] === null && !((production || auxiliaryShare) && field === 'payGroup'));
+      const snapshot = row && (!missingConfiguration.length || !member) ? storedSnapshot(row) : null;
       const metadata = {
         employeeDocumentId: account.employeeDocumentId,
         weekStart,
@@ -39,7 +43,9 @@ module.exports = ({ strapi, clock = () => new Date() }) => {
         adjustmentsRevision: week?.revision ?? 0,
         baseRevision: row?.revision ?? null,
         missingConfiguration,
-        receivesTips: !production,
+        receivesTips: !production || auxiliaryShare,
+        ...(!member && auxiliaryShare ? { auxiliaryShareAssigned: true } : {}),
+        ...(!member && balanced && snapshot?.days.some(day => day.input.auxiliaryMembers > 0) ? { auxiliaryShareAvailable: true } : {}),
         adjustments: calculateEmployeePaymentAdjustments(null, adjustments),
       };
       const unconfigured = missingConfiguration.length > 0;
@@ -56,8 +62,10 @@ module.exports = ({ strapi, clock = () => new Date() }) => {
         const checkins = rows.map(entry => ({ date: entry.date, status: attendanceKind(entry.kind) === 'absent' ? 'absent' : attendanceKind(entry.kind) === 'sick' ? 'sick' : punctualAt(new Date(entry.timestamp), production) ? 'on_time' : 'late' }));
         return consume({ ...metadata, status: unconfigured ? 'unconfigured' : 'base_pending', calculation: null, checkins }, week, []);
       }
-      const snapshot = storedSnapshot(row);
       const base = row.weekStatus === 'published' ? snapshot : await withFixedAttendance(strapi, snapshot, clock(), row.manualFixedDays);
+      const distributed = balanced
+        ? (await readPaymentDistribution(strapi, weekStart, base.days)).get(account.employeeDocumentId)
+        : undefined;
       let calculation;
       try {
         calculation = calculateEmployeePaymentRules({
@@ -66,6 +74,8 @@ module.exports = ({ strapi, clock = () => new Date() }) => {
           restDay: configuration.restDay,
           payGroup: configuration.payGroup,
           production,
+          auxiliaryShare,
+          distributed,
           baseDays: base.days,
           checkins: rows.map(row => ({ date: row.date, timestamp: row.timestamp, kind: attendanceKind(row.kind) })),
         });

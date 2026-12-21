@@ -41,10 +41,11 @@ function calculateEmployeePaymentRules(input) {
     if (!Number.isInteger(input.restDay) || input.restDay < 0 || input.restDay > 6)
         throw new RangeError("Selecciona un día de descanso de lunes a domingo.");
     const production = input.production === true;
-    if (!production && input.payGroup !== "fixed" && input.payGroup !== "auxiliary")
+    if (!production && !input.auxiliaryShare && input.payGroup !== "fixed" && input.payGroup !== "auxiliary")
         throw new RangeError("El grupo de reparto debe ser fijo o auxiliar.");
+    const payGroup = input.auxiliaryShare ? "auxiliary" : production ? null : input.payGroup;
     const week = (0, base_salaries_1.baseSalariesWeek)(input.referenceDate);
-    const base = (0, base_salaries_1.calculateBaseSalariesRows)(input.baseDays);
+    const base = (0, base_salaries_1.calculateBaseSalariesRows)(input.baseDays, week.start);
     const records = new Map();
     for (const record of input.checkins) {
         validDate(record.date);
@@ -66,19 +67,18 @@ function calculateEmployeePaymentRules(input) {
         const sick = !rest && record?.kind === "sick";
         const punctual = normal && record.punctual;
         const baseDay = base.days[dayIndex];
-        const members = production ? 0 : input.payGroup === "fixed" ? baseDay.input.fixedMembers : baseDay.input.auxiliaryMembers;
+        const members = payGroup === null ? 0 : payGroup === "fixed" ? baseDay.input.fixedMembers : baseDay.input.auxiliaryMembers;
         // A group captured with zero members gets no share that day ($0); an uncaptured count stays pending.
-        // Producción never shares, so its tips and shift bonus are always $0.
         const allocationAvailable = members !== null && members > 0;
         const tips = normal && members !== 0 ? allocationAvailable ? baseDay.values.individualTips : null : 0;
         const shiftBonus = normal && members !== 0 ? allocationAvailable
-            ? input.payGroup === "fixed" ? baseDay.values.fixedBonus : baseDay.values.auxiliaryBonus
+            ? payGroup === "fixed" ? baseDay.values.fixedBonus : baseDay.values.auxiliaryBonus
             : null : 0;
         return {
             ...day, dayIndex,
             status: rest ? "rest" : record?.kind === "absent" ? "absent" : sick ? "sick" : normal ? punctual ? "on_time" : "late" : "no_record",
             countsForSalary: normal || sick,
-            receivesTips: normal && !production,
+            receivesTips: normal && payGroup !== null,
             punctual,
             tips,
             shiftBonus,
@@ -106,13 +106,14 @@ function calculateEmployeePaymentRules(input) {
         }
         return total;
     };
-    const tips = sum("tips"), shiftBonus = sum("shiftBonus");
+    const tips = input.distributed ? input.distributed.tips : sum("tips");
+    const shiftBonus = input.distributed ? input.distributed.shiftBonus : sum("shiftBonus");
     return {
         referenceDate: input.referenceDate, timeZone: base_salaries_1.BASE_SALARIES_TIME_ZONE, start: week.start, endExclusive: week.endExclusive,
         days,
         attendance: { normalDays, sickDays, punctualDays, lateDays, paidRestDays, paidDays },
         monthlySalary: input.monthlySalary, weeklySalary, dailySalary, salary,
-        receivesTips: !production,
+        receivesTips: payGroup !== null,
         tips, shiftBonus,
         punctuality: !bonusEligible ? "none" : punctualDays === workingDaysPerWeek ? "full" : punctualDays > 0 ? "partial" : "none",
         punctualityBonus,

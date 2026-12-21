@@ -11,6 +11,7 @@ const checkinSchema = require('../src/api/team-checkin/content-types/team-checki
 const { createContentType } = require(path.join(path.dirname(require.resolve('@strapi/core/package.json')), 'dist/domain/content-type'));
 const entityValidator = require(path.join(path.dirname(require.resolve('@strapi/core/package.json')), 'dist/services/entity-validator'));
 const { LOCK } = require('../src/api/team-employee/utils/attendance');
+const { emptySnapshot } = require('../src/api/team-salary-week/utils/input');
 const E = 'api::team-employee.team-employee', U = 'plugin::users-permissions.user', P = 'api::team-payment-week.team-payment-week', LOG = 'api::team-payment-log.team-payment-log', BASE = 'api::team-salary-week.team-salary-week';
 const noCancellations = { tips: null, shiftBonus: null, punctualityBonus: null };
 const weekly = (changes = {}) => ({ consumptions: [], extraPayments: [], cash: 0, cancellations: noCancellations, ...changes });
@@ -33,7 +34,9 @@ function harness(options = {}) {
   const strapi = {
     documents(uid) {
       if (uid === P) return {
-        findFirst: async ({ filters }) => structuredClone(state.weeks.find(row => row.weekKey === filters.weekKey) ?? null),
+        findFirst: async ({ filters }) => structuredClone(state.weeks.find(row => filters.weekKey
+          ? row.weekKey === filters.weekKey
+          : row.weekStart === filters.weekStart && row.paymentStatus != null) ?? null),
         create: async ({ data }) => { const row = { documentId: `week-${state.weeks.length + 1}`, ...structuredClone(data) }; state.weeks.push(row); return structuredClone(row); },
         update: async ({ documentId, data }) => { const row = state.weeks.find(row => row.documentId === documentId); Object.assign(row, structuredClone(data)); if (options.failUpdate) throw new Error('controlled-update-failure'); return structuredClone(row); },
       };
@@ -64,7 +67,9 @@ function harness(options = {}) {
         if (options.revokeBeforeLock) state.accounts[0].blocked = true;
         const before = structuredClone({ employees: state.employees, weeks: state.weeks, logs: state.logs });
         try { return await operation({ trx: { raw: async (sql, bindings) => {
-          assert.match(sql, /pg_advisory_xact_lock/); assert.deepEqual(bindings, [LOCK]); state.locks.push('shared');
+          assert.match(sql, /pg_advisory_xact_lock/);
+          assert.ok([LOCK, 'generoso:team:base-salaries'].includes(bindings[0]));
+          state.locks.push(bindings[0] === LOCK ? 'shared' : 'base');
         } } }); }
         catch (error) { Object.assign(state, before); throw error; }
         finally { release(); }
@@ -111,6 +116,22 @@ test('an unconfigured payment account has no invented salary, rest day or group 
   assert.equal(h.state.weeks.length, 0);
   assert.equal(h.state.employees[0].paymentAccount, undefined);
   assert.equal(h.state.updates.length, 0);
+});
+
+test('the auxiliary switch saves only for the selected week with captured auxiliary slots and can be cleared', async () => {
+  const h = harness(), weekStart = '2026-12-14';
+  h.state.employees[0].teamRole = 'production';
+  const write = (revision, auxiliaryShare) => h.service.saveWeekForEmployee('employee-2', { weekStart, revision, adjustments: weekly({ auxiliaryShare }) }, 1, { username: 'fredy' });
+  await assert.rejects(write(0, true), /requiere al menos un auxiliar/);
+  const base = { ...emptySnapshot(weekStart), revision: 1, weekStatus: 'draft' };
+  base.days[2].input.auxiliaryMembers = 1;
+  h.state.bases.push(base);
+  assert.equal((await write(0, true)).adjustments.auxiliaryShare, true);
+  assert.equal((await h.service.readWeekForEmployee('employee-2', '2026-12-21', 1)).adjustments.auxiliaryShare, undefined);
+  assert.equal((await write(1, false)).adjustments.auxiliaryShare, undefined);
+  assert.equal(h.state.logs.length, 2);
+  h.state.weeks[0].paymentStatus = 'paid';
+  await assert.rejects(write(2, true), /ya tiene pagos confirmados/);
 });
 
 test('partial updates preserve other profile and payment fields on the same employee', async () => {
