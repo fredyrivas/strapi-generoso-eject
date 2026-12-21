@@ -134,6 +134,18 @@ test('missing manual configuration is explicit and does not invent a zero salary
   assert.equal((await h.service.readForAccount(2)).status, 'ready');
 });
 
+test('admin can read saved attendance when the weekly payment is missing a salary', async () => {
+  const h = harness();
+  h.state.employees[0].paymentAccount.monthlySalary = null;
+  h.state.records = [normal(1), { ...normal(2), kind: 'absent' }, { ...normal(3), employee: 'employee-3' }];
+
+  const result = await h.service.readForEmployee('employee-2', 1, '2026-10-19');
+  assert.equal(result.status, 'unconfigured');
+  assert.deepEqual(result.missingConfiguration, ['monthlySalary']);
+  assert.equal(result.calculation, null);
+  assert.deepEqual(result.checkins, [{ date: '2026-10-20', status: 'on_time' }, { date: '2026-10-21', status: 'absent' }]);
+});
+
 test('without a published week the payment stays pending and reading never creates a base', async () => {
   const h = harness(); h.state.bases[0].weekStatus = 'draft';
   const result = await h.service.readForAccount(2);
